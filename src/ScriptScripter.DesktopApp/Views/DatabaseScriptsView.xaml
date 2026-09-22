@@ -17,12 +17,29 @@
             <RowDefinition Height="Auto" />
         </Grid.RowDefinitions>
 
-        <Label Grid.Row="0" Content="{Binding DatabaseName}" 
-               FontSize="28" 
-               HorizontalAlignment="Center"
-               Foreground="{StaticResource AccentColorBrush}"
-               FontWeight="Bold"/>
-        <Label Grid.Row="1" 
+        <StackPanel Grid.Row="0">
+            <Label Content="{Binding DatabaseName}"
+                   FontSize="28"
+                   HorizontalAlignment="Center"
+                   Foreground="{StaticResource AccentColorBrush}"
+                   FontWeight="Bold"/>
+
+            <Border
+                Margin="0,0,0,4"
+                Padding="6,3"
+                Background="{StaticResource WarningColorBrush}"
+                BorderBrush="{StaticResource WarningDarkColorBrush}"
+                BorderThickness="1"
+                ToolTip="{Binding ScriptContainerPath}"
+                Visibility="{Binding IsWorktreeContainer, Converter={StaticResource BoolToVis}}">
+                <TextBlock HorizontalAlignment="Center" TextWrapping="Wrap">
+                    <Run FontWeight="Bold" Text="git worktree copy:" />
+                    <Run Text="{Binding WorktreeName, Mode=OneWay}" />
+                </TextBlock>
+            </Border>
+        </StackPanel>
+
+        <Label Grid.Row="1"
                Visibility="{Binding HasServerConnectionInfo, Converter={StaticResource BoolToVis}}"
                HorizontalAlignment="Center"
                FontWeight="Bold"

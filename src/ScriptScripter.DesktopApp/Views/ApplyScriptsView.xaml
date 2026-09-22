@@ -113,11 +113,34 @@
             </ListView.ItemTemplate>
         </ListView>
         
-        <StackPanel Grid.Row="2" Orientation="Horizontal" HorizontalAlignment="Center">
-            <Button Content="Release the Ninja" Command="{Binding ApplyScriptsCommand}" Style="{StaticResource AccentButton}"  Margin="5" Width="150"/>
-            <Button Content="Close" Command="{Binding CancelCommand}" Margin="5" Width="150"/>
+        <StackPanel Grid.Row="2">
+            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center">
+                <Button Content="Release the Ninja" Command="{Binding ApplyScriptsCommand}" Style="{StaticResource AccentButton}"  Margin="5" Width="150"/>
+                <Button Content="Close" Command="{Binding CancelCommand}" Margin="5" Width="150"/>
+            </StackPanel>
+
+            <StackPanel HorizontalAlignment="Center"
+                        Visibility="{Binding HasSiblings, Converter={StaticResource BoolToVis}}">
+                <Label Content="Also apply to:" HorizontalAlignment="Center"/>
+                <ItemsControl ItemsSource="{Binding Siblings}">
+                    <ItemsControl.ItemsPanel>
+                        <ItemsPanelTemplate>
+                            <StackPanel Orientation="Horizontal" HorizontalAlignment="Center"/>
+                        </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                        <DataTemplate>
+                            <Button Content="{Binding DisplayLabel}"
+                                    Margin="5"
+                                    Width="220"
+                                    Command="{Binding DataContext.ApplySiblingCommand, Source={StaticResource ProxyElement}}"
+                                    CommandParameter="{Binding}"/>
+                        </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                </ItemsControl>
+            </StackPanel>
         </StackPanel>
-        
+
         
         <!-- a "loading" spinner so the user will know it's busy reloading the page (this can take a few seconds if you have some really large scripts (e.g. seed data over 10MB) -->
         <Grid Grid.Row="0" Grid.RowSpan="2" Visibility="{Binding IsReloading, Converter={StaticResource BoolToVis}}">
