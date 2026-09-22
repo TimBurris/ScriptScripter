@@ -17,7 +17,7 @@ namespace ScriptScripter.DesktopApp.ViewModels
         private readonly Processor.Services.Contracts.IConfigurationFileUpgradeService _configurationFileUpgradeService;
         private readonly Contracts.IThemeService _themeService;
         private readonly Processor.Services.Contracts.IEventNotificationService _eventNotificationService;
-        private readonly Processor.Services.Contracts.IWorktreeResolverService _worktreeResolverService;
+        private readonly Processor.Services.Contracts.IContainerResolverService _containerResolverService;
 
         //public MainViewModel() { }//designer only   //removed because for somereason IoC is using this ctor instead of the correct one
 
@@ -30,7 +30,7 @@ namespace ScriptScripter.DesktopApp.ViewModels
             Processor.Services.Contracts.IEventNotificationService eventNotificationService,
             Processor.Services.Contracts.IConfigurationFileUpgradeService configurationFileUpgradeService,
             Contracts.IThemeService themeService,
-            Processor.Services.Contracts.IWorktreeResolverService worktreeResolverService,
+            Processor.Services.Contracts.IContainerResolverService containerResolverService,
             NLog.ILogger logger)
             : base(logger)
         {
@@ -43,7 +43,7 @@ namespace ScriptScripter.DesktopApp.ViewModels
             this._eventNotificationService = eventNotificationService;
             this._configurationFileUpgradeService = configurationFileUpgradeService;
             this._themeService = themeService;
-            _worktreeResolverService = worktreeResolverService;
+            _containerResolverService = containerResolverService;
             if (_eventNotificationService != null)
                 _eventNotificationService.ServerConnectionChanged += _eventNotificationService_ServerConnectionChanged;
         }
@@ -321,30 +321,31 @@ namespace ScriptScripter.DesktopApp.ViewModels
 
         private void ShowAddNewScriptForContainer(string addScriptContainerPath, bool useClipboardForNewScript)
         {
-            var allContainers = _scriptsContainerRepository.GetAll().ToList();
-
-            var exactMatches = allContainers
-                .Where(x => PathsMatch(x.ScriptContainerPath, addScriptContainerPath))
-                .ToList();
+            var resolution = _containerResolverService.ResolveForPath(addScriptContainerPath);
 
             Processor.Data.Models.ScriptContainer scriptContainer;
             string worktreeName = null;
 
-            if (exactMatches.Count == 1)
+            if (resolution.Matches.Count == 1)
             {
-                scriptContainer = exactMatches[0];
+                scriptContainer = resolution.Matches[0];
             }
-            else if (exactMatches.Count > 1)
+            else if (resolution.Matches.Count > 1)
             {
-                scriptContainer = this.PickScriptContainer(exactMatches);
+                scriptContainer = this.PickScriptContainer(resolution.Matches);
                 if (scriptContainer == null)
                     return; //user cancelled the picker
             }
             else
             {
-                scriptContainer = this.ResolveWorktreeScriptContainer(addScriptContainerPath, allContainers, out worktreeName);
-                if (scriptContainer == null)
-                    return; //either not found (dialog already shown) or the picker was cancelled
+                this.ShowContainerNotFoundDialog(addScriptContainerPath, resolution);
+                return;
+            }
+
+            if (resolution.IsWorktree)
+            {
+                worktreeName = resolution.WorktreeName;
+                scriptContainer = _containerResolverService.BuildTransientWorktreeContainer(scriptContainer, addScriptContainerPath);
             }
 
             string sqlScript = null;
@@ -356,61 +357,49 @@ namespace ScriptScripter.DesktopApp.ViewModels
             _navigator.ShowDialog<ScriptViewModel>(vm => vm.Init(scriptContainer, sqlScript, worktreeName));
         }
 
-        /// <summary>
-        /// Called when <paramref name="addScriptContainerPath"/> matched none of the configured containers exactly.
-        /// Checks whether it sits inside a git worktree and, if so, re-roots it under the main checkout and repeats
-        /// the exact-match lookup against the candidate path. Returns a transient, in-memory clone of the matched
-        /// container (same DatabaseName / connection params, ScriptContainerPath pointed at the worktree path) -
-        /// nothing is written to the configuration file. Returns null (having shown a dialog, or after the user
-        /// cancelled the picker) when no container can be resolved.
-        /// </summary>
-        /// <param name="worktreeName">the name of the detected worktree, so the caller can make it visible on the Add New Script dialog; null when nothing was resolved</param>
-        private Processor.Data.Models.ScriptContainer ResolveWorktreeScriptContainer(string addScriptContainerPath, System.Collections.Generic.List<Processor.Data.Models.ScriptContainer> allContainers, out string worktreeName)
+        //HACK: same hack as AddNewScriptForContainer, so -o also works when the app is started with it
+        internal void OpenDatabaseScriptsForContainer(string openContainerPath)
         {
-            worktreeName = null;
-
-            var worktreeResolution = _worktreeResolverService.ResolveWorktreeCandidatePath(addScriptContainerPath);
-
-            if (!worktreeResolution.IsWorktree)
+            //this is called during app startup, before the main window has rendered/activated and before
+            //OnReloadDataAsync's own ReturnHome() navigation has necessarily run - defer so our navigation
+            //to DatabaseScriptsViewModel happens after that one, and always wins
+            Task.Run(async () =>
             {
-                this.ShowContainerNotFoundDialog(addScriptContainerPath, allContainers);
-                return null;
+                await Task.Delay(1000);
+                App.Current.Dispatcher.Invoke(() => _viewModelFaultlessService.TryExecute(() => this.ShowDatabaseScriptsForContainer(openContainerPath)));
+            });
+        }
+
+        private void ShowDatabaseScriptsForContainer(string openContainerPath)
+        {
+            var resolution = _containerResolverService.ResolveForPath(openContainerPath);
+
+            Processor.Data.Models.ScriptContainer scriptContainer;
+            string worktreeName = null;
+
+            if (resolution.Matches.Count == 1)
+            {
+                scriptContainer = resolution.Matches[0];
             }
-
-            var candidateMatches = allContainers
-                .Where(x => PathsMatch(x.ScriptContainerPath, worktreeResolution.CandidatePath))
-                .ToList();
-
-            Processor.Data.Models.ScriptContainer matchedContainer;
-
-            if (candidateMatches.Count == 1)
+            else if (resolution.Matches.Count > 1)
             {
-                matchedContainer = candidateMatches[0];
-            }
-            else if (candidateMatches.Count > 1)
-            {
-                matchedContainer = this.PickScriptContainer(candidateMatches);
-                if (matchedContainer == null)
-                    return null; //user cancelled the picker
+                scriptContainer = this.PickScriptContainer(resolution.Matches);
+                if (scriptContainer == null)
+                    return; //user cancelled the picker
             }
             else
             {
-                this.ShowContainerNotFoundDialog(addScriptContainerPath, allContainers, worktreeResolution);
-                return null;
+                this.ShowContainerNotFoundDialog(openContainerPath, resolution);
+                return;
             }
 
-            //note: GetFileName is pure string work here, not filesystem access
-            worktreeName = System.IO.Path.GetFileName(worktreeResolution.WorktreeRoot);
-
-            //transient, in-memory clone: same DatabaseName / connection params, but pointed at the original
-            //worktree path. Nothing is written to the configuration file - no new list entry, no watcher,
-            //no ContainerUid persisted.
-            return new Processor.Data.Models.ScriptContainer()
+            if (resolution.IsWorktree)
             {
-                DatabaseName = matchedContainer.DatabaseName,
-                CustomServerConnectionParameters = matchedContainer.CustomServerConnectionParameters,
-                ScriptContainerPath = addScriptContainerPath,
-            };
+                worktreeName = resolution.WorktreeName;
+                scriptContainer = _containerResolverService.BuildTransientWorktreeContainer(scriptContainer, openContainerPath);
+            }
+
+            _navigator.NavigateTo<DatabaseScriptsViewModel>(vm => vm.Init(scriptContainer, worktreeName));
         }
 
         private Processor.Data.Models.ScriptContainer PickScriptContainer(System.Collections.Generic.List<Processor.Data.Models.ScriptContainer> options)
@@ -419,16 +408,17 @@ namespace ScriptScripter.DesktopApp.ViewModels
             return pickerViewModel.SelectedContainer;
         }
 
-        private void ShowContainerNotFoundDialog(string addScriptContainerPath, System.Collections.Generic.List<Processor.Data.Models.ScriptContainer> allContainers, Processor.Dto.WorktreeResolutionResult worktreeResolution = null)
+        private void ShowContainerNotFoundDialog(string searchedContainerPath, Processor.Dto.ContainerResolutionResult resolution)
         {
+            var allContainers = _scriptsContainerRepository.GetAll().ToList();
             var allContainersMessage = string.Join("\r\n", allContainers.Select(x => x.ScriptContainerPath));
 
-            var detailsMessage = worktreeResolution == null
-                ? $"The path specified was: '{addScriptContainerPath}' which does not match any of these:\r\n--------------------\r\n{allContainersMessage}"
-                : $"The path specified was: '{addScriptContainerPath}', detected as a git worktree.\r\n"
-                    + $"Worktree root: '{worktreeResolution.WorktreeRoot}'\r\n"
-                    + $"Resolved main checkout root: '{worktreeResolution.MainCheckoutRoot}'\r\n"
-                    + $"Candidate path searched for: '{worktreeResolution.CandidatePath}', which does not match any of these:\r\n--------------------\r\n{allContainersMessage}";
+            var detailsMessage = !resolution.IsWorktree
+                ? $"The path specified was: '{searchedContainerPath}' which does not match any of these:\r\n--------------------\r\n{allContainersMessage}"
+                : $"The path specified was: '{searchedContainerPath}', detected as a git worktree.\r\n"
+                    + $"Worktree root: '{resolution.WorktreeRoot}'\r\n"
+                    + $"Resolved main checkout root: '{resolution.MainCheckoutRoot}'\r\n"
+                    + $"Candidate path searched for: '{resolution.CandidatePath}', which does not match any of these:\r\n--------------------\r\n{allContainersMessage}";
 
             _navigator.ShowDialog<MessageBoxViewModel>(initAction: vm =>
             {
@@ -437,19 +427,6 @@ namespace ScriptScripter.DesktopApp.ViewModels
                 vm.CanShowMoreDetails = true;
                 vm.MoreDetailsCaption = "More details";
             });
-        }
-
-        /// <summary>
-        /// Case-insensitive path comparison with trailing directory separators trimmed.
-        /// </summary>
-        private static bool PathsMatch(string pathA, string pathB)
-        {
-            return string.Equals(TrimTrailingSeparators(pathA), TrimTrailingSeparators(pathB), StringComparison.OrdinalIgnoreCase);
-        }
-
-        private static string TrimTrailingSeparators(string path)
-        {
-            return path?.TrimEnd('\\', '/');
         }
 
         private class ConfigurationInfo

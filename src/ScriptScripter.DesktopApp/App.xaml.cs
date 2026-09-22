@@ -41,16 +41,23 @@ namespace ScriptScripter.DesktopApp
         {
             string addScriptContainerPath = null;
             bool useClipboardForNewScript = false;
+            string openContainerPath = null;
             var parseResult = Parser.Default.ParseArguments<IncomingOptions>(args)
                          .WithParsed<IncomingOptions>(o =>
                          {
                              addScriptContainerPath = o.AddScriptContainerPath;
                              useClipboardForNewScript = o.UseClipboardForNewScript;
+                             openContainerPath = o.OpenContainerPath;
                          })
                          ;
             if (!string.IsNullOrWhiteSpace(addScriptContainerPath))
             {
+                //-a wins when both -a and -o are passed; -o is silently ignored
                 vm.AddNewScriptForContainer(addScriptContainerPath, useClipboardForNewScript);
+            }
+            else if (!string.IsNullOrWhiteSpace(openContainerPath))
+            {
+                vm.OpenDatabaseScriptsForContainer(openContainerPath);
             }
         }
     }

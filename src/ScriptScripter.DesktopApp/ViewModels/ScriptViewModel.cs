@@ -316,7 +316,7 @@ namespace ScriptScripter.DesktopApp.ViewModels
         {
             if (this.Commit())
             {
-                _navigator.ShowDialog<ApplyScriptsViewModel>(vm => vm.Init(_scriptContainer));
+                _navigator.ShowDialog<ApplyScriptsViewModel>(vm => vm.Init(_scriptContainer, worktreeName: this.WorktreeName));
 
                 _navigator.CloseDialog(this);
             }

@@ -49,10 +49,22 @@ namespace ScriptScripter.DesktopApp.ViewModels
             }
         }
 
-        public void Init(Processor.Data.Models.ScriptContainer scriptContainer)
+        /// <summary>
+        /// </summary>
+        /// <param name="worktreeName">when the container is a transient git worktree copy, the name of that worktree; null for a normal configured container</param>
+        public void Init(Processor.Data.Models.ScriptContainer scriptContainer, string worktreeName = null)
         {
             _scriptContainer = scriptContainer;
             DatabaseName = _scriptContainer.DatabaseName;
+
+            this.ScriptContainerPath = scriptContainer.ScriptContainerPath;
+            this.WorktreeName = worktreeName;
+            this.IsWorktreeContainer = !string.IsNullOrEmpty(worktreeName);
+
+            if (this.IsWorktreeContainer)
+                ViewTitle = $"{scriptContainer.DatabaseName} (worktree: {worktreeName})";
+            else
+                ViewTitle = scriptContainer.DatabaseName;
         }
 
         private void _eventNotificationService_ScriptContainerContentsChanged(object sender, Processor.EventArgs<Processor.Data.Models.ScriptContainer> e)
@@ -214,6 +226,27 @@ namespace ScriptScripter.DesktopApp.ViewModels
         }
 
         public bool HasServerConnectionInfo { get { return !string.IsNullOrEmpty(ServerConnectionInfo); } }
+
+        /// <summary>
+        /// true when this page is showing a transient git worktree copy of the scripts folder rather than a configured container
+        /// </summary>
+        public bool IsWorktreeContainer
+        {
+            get { return GetField<bool>(); }
+            set { SetField(value); }
+        }
+
+        public string WorktreeName
+        {
+            get { return GetField<string>(); }
+            set { SetField(value); }
+        }
+
+        public string ScriptContainerPath
+        {
+            get { return GetField<string>(); }
+            set { SetField(value); }
+        }
         #endregion
 
         #region AddNewScript Command
@@ -239,7 +272,7 @@ namespace ScriptScripter.DesktopApp.ViewModels
         /// </summary>
         public void AddNewScript()
         {
-            _navigator.ShowDialog<ScriptViewModel>(vm => vm.Init(_scriptContainer));
+            _navigator.ShowDialog<ScriptViewModel>(vm => vm.Init(_scriptContainer, worktreeName: this.WorktreeName));
         }
 
         #endregion
@@ -268,7 +301,7 @@ namespace ScriptScripter.DesktopApp.ViewModels
         /// </summary>
         public void ApplyScripts()
         {
-            _navigator.ShowDialog<ApplyScriptsViewModel>(vm => vm.Init(_scriptContainer));
+            _navigator.ShowDialog<ApplyScriptsViewModel>(vm => vm.Init(_scriptContainer, worktreeName: this.WorktreeName));
 
             this.ReloadDataAsync();
         }

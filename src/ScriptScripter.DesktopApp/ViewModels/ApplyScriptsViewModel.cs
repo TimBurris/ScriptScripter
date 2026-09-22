@@ -13,19 +13,23 @@ namespace ScriptScripter.DesktopApp.ViewModels
     {
         private IEnumerable<Processor.Data.Models.Script> _scriptsToRun;
         private Processor.Data.Models.ScriptContainer _scriptContainer;
+        private string _worktreeName;
+        private readonly HashSet<Guid> _appliedContainerUids = new HashSet<Guid>();
         private readonly NinjaMvvm.Wpf.Abstractions.INavigator _navigator;
         private readonly Contracts.IViewModelFaultlessService _viewModelFaultlessService;
         private readonly Processor.Services.Contracts.IScriptingService _scriptingService;
         private readonly Processor.Data.Contracts.IConfigurationRepository _configurationRepository;
+        private readonly Processor.Services.Contracts.IContainerResolverService _containerResolverService;
 
 #if DEBUG //exclude for release becasue for somereason IoC is using this ctor instead of the correct one
-        public ApplyScriptsViewModel() : base(null) { }//Designer only   
+        public ApplyScriptsViewModel() : base(null) { }//Designer only
 #endif
 
         public ApplyScriptsViewModel(NinjaMvvm.Wpf.Abstractions.INavigator navigator,
             Contracts.IViewModelFaultlessService viewModelFaultlessService,
             Processor.Services.Contracts.IScriptingService scriptingService,
             Processor.Data.Contracts.IConfigurationRepository configurationRepository,
+            Processor.Services.Contracts.IContainerResolverService containerResolverService,
             NLog.ILogger logger)
             : base(logger)
         {
@@ -33,13 +37,41 @@ namespace ScriptScripter.DesktopApp.ViewModels
             this._viewModelFaultlessService = viewModelFaultlessService;
             this._scriptingService = scriptingService;
             this._configurationRepository = configurationRepository;
+            this._containerResolverService = containerResolverService;
         }
 
-        public void Init(Processor.Data.Models.ScriptContainer scriptContainer)
+        /// <summary>
+        /// </summary>
+        /// <param name="worktreeName">when the container is a transient git worktree copy, the name of that worktree; null for a normal configured container</param>
+        public void Init(Processor.Data.Models.ScriptContainer scriptContainer, string worktreeName = null)
         {
-            _scriptContainer = scriptContainer;
+            //shallow-clone rather than hold the caller's instance directly: ApplySibling mutates DatabaseName /
+            //CustomServerConnectionParameters / ContainerUid in place when switching targets, and for a normal
+            //(non-worktree) container the incoming instance is the same one DatabaseListViewModel's line items
+            //hold - mutating it in place would corrupt that list. CustomServerConnectionParameters/Tags are
+            //shared references, not deep-copied - safe only because nothing here mutates their contents, only
+            //swaps which one _scriptContainer points at.
+            _scriptContainer = new Processor.Data.Models.ScriptContainer()
+            {
+                ContainerUid = scriptContainer.ContainerUid,
+                DatabaseName = scriptContainer.DatabaseName,
+                ScriptContainerPath = scriptContainer.ScriptContainerPath,
+                CustomServerConnectionParameters = scriptContainer.CustomServerConnectionParameters,
+                Tags = scriptContainer.Tags,
+            };
+            _worktreeName = worktreeName;
             DatabaseName = scriptContainer.DatabaseName;
-            ViewTitle = $"Apply Scripts to '{DatabaseName}'";
+            this.UpdateViewTitle();
+
+            _appliedContainerUids.Clear();
+            Siblings = new System.Collections.ObjectModel.ObservableCollection<SiblingOption>();
+        }
+
+        private void UpdateViewTitle()
+        {
+            ViewTitle = string.IsNullOrEmpty(_worktreeName)
+                ? $"Apply Scripts to '{DatabaseName}'"
+                : $"Apply Scripts to '{DatabaseName}' (worktree: {_worktreeName})";
         }
 
         public string DatabaseName
@@ -70,6 +102,23 @@ namespace ScriptScripter.DesktopApp.ViewModels
             get { return GetField<LineItem>(); }
             set { SetField(value); }
         }
+
+        /// <summary>
+        /// Other configured containers sharing this dialog's script folder, offered as one-click apply
+        /// targets once a run succeeds. Populated fresh after every successful apply; a database drops out
+        /// once it has been successfully applied to during this dialog's lifetime.
+        /// </summary>
+        public System.Collections.ObjectModel.ObservableCollection<SiblingOption> Siblings
+        {
+            get { return GetField<System.Collections.ObjectModel.ObservableCollection<SiblingOption>>(); }
+            set
+            {
+                if (SetField(value))
+                    OnPropertyChanged(nameof(HasSiblings));
+            }
+        }
+
+        public bool HasSiblings { get { return Siblings?.Any() ?? false; } }
 
         protected override async Task<bool> OnReloadDataAsync(CancellationToken cancellationToken)
         {
@@ -235,6 +284,9 @@ namespace ScriptScripter.DesktopApp.ViewModels
                     StatusMessage = "All scripts applied successfully!";
                     this.LineItems.Clear();
                     this.SelectedLineItem = null;
+
+                    _appliedContainerUids.Add(_scriptContainer.ContainerUid);
+                    this.RefreshSiblings();
                 }
                 else
                 {
@@ -254,6 +306,63 @@ namespace ScriptScripter.DesktopApp.ViewModels
                 IsProcessingScripts = false;
                 System.Windows.Input.CommandManager.InvalidateRequerySuggested();
             }
+        }
+
+        private void RefreshSiblings()
+        {
+            var siblings = _containerResolverService.GetSiblings(_scriptContainer)
+                .Where(x => !_appliedContainerUids.Contains(x.ContainerUid));
+
+            Siblings = new System.Collections.ObjectModel.ObservableCollection<SiblingOption>(
+                siblings.Select(x => new SiblingOption()
+                {
+                    Container = x,
+                    DisplayLabel = $"{x.DatabaseName} — {x.CustomServerConnectionParameters ?? _configurationRepository.GetServerConnectionParameters()}"
+                }));
+        }
+
+        #endregion
+
+        #region ApplySibling Command
+
+        private RelayCommand<SiblingOption> _applySiblingCommand;
+        public RelayCommand<SiblingOption> ApplySiblingCommand
+        {
+            get
+            {
+                if (_applySiblingCommand == null)
+                    _applySiblingCommand = new RelayCommand<SiblingOption>((param) => this.ApplySibling(param), (param) => this.CanApplySibling(param));
+                return _applySiblingCommand;
+            }
+        }
+
+        public bool CanApplySibling(SiblingOption sibling)
+        {
+            return true;
+        }
+
+        /// <summary>
+        /// Re-targets this same dialog at <paramref name="sibling"/>'s database (same ScriptContainerPath,
+        /// since that's what makes them siblings) and reloads the outstanding-scripts list for it.
+        /// </summary>
+        public void ApplySibling(SiblingOption sibling)
+        {
+            var target = sibling.Container;
+
+            _scriptContainer.DatabaseName = target.DatabaseName;
+            _scriptContainer.CustomServerConnectionParameters = target.CustomServerConnectionParameters;
+            _scriptContainer.ContainerUid = target.ContainerUid;
+
+            DatabaseName = target.DatabaseName;
+            this.UpdateViewTitle();
+
+            ProcessingSucceeded = false;
+            ProcessingFailed = false;
+            StatusMessage = null;
+            LineItems = new System.Collections.ObjectModel.ObservableCollection<LineItem>();
+            Siblings = new System.Collections.ObjectModel.ObservableCollection<SiblingOption>();
+
+            this.ReloadDataAsync();
         }
 
         #endregion
@@ -407,6 +516,19 @@ namespace ScriptScripter.DesktopApp.ViewModels
                 set { SetField(value); }
             }
         }
+        #endregion
+
+        #region SiblingOption Class
+
+        /// <summary>
+        /// A sibling container offered as a one-click apply target, with its display label pre-formatted for the button.
+        /// </summary>
+        public class SiblingOption
+        {
+            public Processor.Data.Models.ScriptContainer Container { get; set; }
+            public string DisplayLabel { get; set; }
+        }
+
         #endregion
     }
 }
