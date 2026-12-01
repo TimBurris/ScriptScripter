@@ -34,6 +34,10 @@ vstest.console.exe <test.dll> /Tests:GetScriptsThatNeedRun_WhenNoRevisions_Retur
 
 Tests use **MSTest** (`[TestClass]`/`[TestMethod]`), **Moq** (mocks are created with `MockBehavior.Strict`), and **FluentAssertions**.
 
+### Local deploy
+
+`BuildUtilities\Deploy-Local.ps1` is the one-step local build + install for the developer's own machine. It finds MSBuild via vswhere, restores, builds Release, mirrors `ScriptScripter.DesktopApp\bin\Release` into `E:\ProgramFilesNoInstall\ScriptScripter`, overlays `smo_libs\v12.0`, and rewrites the deployed `ScriptScripter.DesktopApp.exe.config` so `ConfigurationSettingsFile` points at `.\Live\config.json`. The `Live\` folder holds the real settings and is excluded from the mirror, so a deploy never touches it. Useful switches: `-Configuration Debug`, `-SkipBuild`, `-Force` (stop a running instance), `-DestinationPath`.
+
 ### Test project layout (important distinction)
 - **ScriptScripter.ProcessorTests** / **ScriptScripter.DesktopAppTests** — pure unit tests. The filesystem is faked via `System.IO.Abstractions.TestingHelpers` (`MockFileSystem`), so they touch no real disk. Run anywhere.
 - **ScriptScripter.Processor.IntegrationTests** — require a **real SQL Server reachable at `(local)` via Windows Auth** (see `DatabaseTestingBase.cs`). They create/drop real databases. Do not run in CI/dev without that instance.
