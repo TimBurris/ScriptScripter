@@ -10,12 +10,15 @@ namespace ScriptScripter.Processor.Services
     {
         private readonly Data.Contracts.IScriptContainerRepository _scriptContainerRepository;
         private readonly Contracts.IWorktreeResolverService _worktreeResolverService;
+        private readonly Contracts.IWorktreeDatabaseMarkerService _worktreeDatabaseMarkerService;
 
         public ContainerResolverService(Data.Contracts.IScriptContainerRepository scriptContainerRepository,
-            Contracts.IWorktreeResolverService worktreeResolverService)
+            Contracts.IWorktreeResolverService worktreeResolverService,
+            Contracts.IWorktreeDatabaseMarkerService worktreeDatabaseMarkerService)
         {
             _scriptContainerRepository = scriptContainerRepository;
             _worktreeResolverService = worktreeResolverService;
+            _worktreeDatabaseMarkerService = worktreeDatabaseMarkerService;
         }
 
         public Dto.ContainerResolutionResult ResolveForPath(string path)
@@ -56,13 +59,43 @@ namespace ScriptScripter.Processor.Services
 
         public Data.Models.ScriptContainer BuildTransientWorktreeContainer(Data.Models.ScriptContainer matchedContainer, string originalPath)
         {
+            return CloneForWorktree(matchedContainer, originalPath, this.IsolatedDatabaseNameFor(matchedContainer, originalPath) ?? matchedContainer.DatabaseName);
+        }
+
+        private static Data.Models.ScriptContainer CloneForWorktree(Data.Models.ScriptContainer container, string worktreePath, string databaseName)
+        {
             return new Data.Models.ScriptContainer()
             {
-                ContainerUid = matchedContainer.ContainerUid,
-                DatabaseName = matchedContainer.DatabaseName,
-                CustomServerConnectionParameters = matchedContainer.CustomServerConnectionParameters,
-                ScriptContainerPath = originalPath,
+                ContainerUid = container.ContainerUid,
+                DatabaseName = databaseName,
+                CustomServerConnectionParameters = container.CustomServerConnectionParameters,
+                ScriptContainerPath = worktreePath,
             };
+        }
+
+        /// <summary>
+        /// The worktree's own copy of <paramref name="container"/>'s database, or null when the worktree is not
+        /// isolated or its marker lists no copy of that database (an unlisted database stays shared). Nothing about
+        /// a copy is ever persisted: the marker is the only record, so deleting the worktree leaves no registration behind.
+        /// </summary>
+        private string IsolatedDatabaseNameFor(Data.Models.ScriptContainer container, string worktreePath)
+        {
+            var worktree = _worktreeResolverService.ResolveWorktreeCandidatePath(worktreePath);
+            if (!worktree.IsWorktree)
+                return null;
+
+            var marker = _worktreeDatabaseMarkerService.Read(worktree.WorktreeRoot);
+            if (!marker.IsIsolated)
+                return null;
+
+            return CopyNameFor(marker, container);
+        }
+
+        private static string CopyNameFor(Dto.WorktreeDatabaseMarker marker, Data.Models.ScriptContainer container)
+        {
+            return marker.Databases
+                .FirstOrDefault(x => string.Equals(x.Source, container.DatabaseName, StringComparison.OrdinalIgnoreCase))
+                ?.Database;
         }
 
         public IEnumerable<Data.Models.ScriptContainer> GetSiblings(Data.Models.ScriptContainer container)
@@ -82,9 +115,24 @@ namespace ScriptScripter.Processor.Services
             if (!worktreeResolution.IsWorktree)
                 return Enumerable.Empty<Data.Models.ScriptContainer>();
 
-            return allContainers
+            var siblings = allContainers
                 .Where(x => PathsMatch(x.ScriptContainerPath, worktreeResolution.CandidatePath))
                 .Where(x => x.ContainerUid != container.ContainerUid)
+                .ToList();
+
+            //note: for an isolated worktree each sibling must be its own copy too, or "apply to every copy" would
+            //quietly apply this worktree's scripts to the shared database. A non-isolated worktree keeps returning
+            //the configured containers untouched, as before.
+            var marker = _worktreeDatabaseMarkerService.Read(worktreeResolution.WorktreeRoot);
+            if (!marker.IsIsolated)
+                return siblings;
+
+            return siblings
+                .Select(x =>
+                {
+                    var copy = CopyNameFor(marker, x);
+                    return copy == null ? x : CloneForWorktree(x, container.ScriptContainerPath, copy);
+                })
                 .ToList();
         }
 

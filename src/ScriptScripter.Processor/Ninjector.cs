@@ -34,6 +34,7 @@ namespace ScriptScripter.Processor
             this.Bind<Services.Contracts.IConfigurationFileUpgradeService>().To<Services.ConfigurationFileUpgradeService>();
             this.Bind<Services.Contracts.IScriptWarningService>().To<Services.ScriptWarningService>();
             this.Bind<Services.Contracts.IWorktreeResolverService>().To<Services.WorktreeResolverService>();
+            this.Bind<Services.Contracts.IWorktreeDatabaseMarkerService>().To<Services.WorktreeDatabaseMarkerService>();
             this.Bind<Services.Contracts.IContainerResolverService>().To<Services.ContainerResolverService>();
             this.Bind<IFileSystemWatcherFactory>().To<FileSystemWatcherFactory>();
         }

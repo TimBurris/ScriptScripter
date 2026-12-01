@@ -138,6 +138,7 @@
     <Compile Include="Data\Contracts\IConfigurationRepository.cs" />
     <Compile Include="Dto\ApplyScriptProgress.cs" />
     <Compile Include="Dto\ExceptionActionResult.cs" />
+    <Compile Include="Dto\WorktreeDatabaseMarker.cs" />
     <Compile Include="EventArgsT.cs" />
     <Compile Include="FileSystemWatcher.cs" />
     <Compile Include="IFileSystemWatcher.cs" />
@@ -156,6 +157,7 @@
     <Compile Include="Services\Contracts\IConfigurationFileUpgradeService.cs" />
     <Compile Include="Services\Contracts\IScriptWarningService.cs" />
     <Compile Include="Services\Contracts\IWorktreeResolverService.cs" />
+    <Compile Include="Services\Contracts\IWorktreeDatabaseMarkerService.cs" />
     <Compile Include="Services\Contracts\IContainerResolverService.cs" />
     <Compile Include="Services\CryptoService.cs" />
     <Compile Include="Services\DatabaseUpdater.cs" />
@@ -168,6 +170,7 @@
     <Compile Include="Services\ConfigurationFileUpgradeService.cs" />
     <Compile Include="Services\ScriptWarningService.cs" />
     <Compile Include="Services\WorktreeResolverService.cs" />
+    <Compile Include="Services\WorktreeDatabaseMarkerService.cs" />
     <Compile Include="Services\ContainerResolverService.cs" />
   </ItemGroup>
   <ItemGroup>
