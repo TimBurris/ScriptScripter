@@ -53,11 +53,13 @@ namespace ScriptScripter.DesktopApp.ViewModels
         /// <summary>
         /// </summary>
         /// <param name="worktreeName">when the container is a transient git worktree copy, the name of that worktree; null for a normal configured container</param>
-        public void Init(Processor.Data.Models.ScriptContainer scriptContainer, string sqlStatement = null, string worktreeName = null)
+        /// <param name="comments">pre-fills the comments box (the -m/--comment command-line option); null leaves it empty</param>
+        public void Init(Processor.Data.Models.ScriptContainer scriptContainer, string sqlStatement = null, string worktreeName = null, string comments = null)
         {
             _scriptContainer = scriptContainer;
             this.DatabaseName = scriptContainer.DatabaseName;
             this.SqlStatement = sqlStatement;
+            this.Comments = comments;
             this.InitialFocusToComments = !string.IsNullOrEmpty(sqlStatement);//if we have a sql statement, then we want to focus on the comments box, otherwise focus on the sql statement box
 
             this.ScriptContainerPath = scriptContainer.ScriptContainerPath;

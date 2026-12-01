@@ -84,8 +84,9 @@
         <TextBox
             x:Name="CommentsTextBox"
             Grid.Row="4"
-            Height="40"
+            Height="90"
             AcceptsReturn="True"
+            ScrollViewer.VerticalScrollBarVisibility="Auto"
             Text="{Binding Comments, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged, NotifyOnValidationError=True, ValidatesOnDataErrors=True}"
             TextWrapping="Wrap" />
 
