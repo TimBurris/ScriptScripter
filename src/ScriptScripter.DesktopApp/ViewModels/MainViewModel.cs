@@ -306,7 +306,7 @@ namespace ScriptScripter.DesktopApp.ViewModels
 
 
         //HACK: this is a hack to get the Add New Script dialog to show when the app is started with the -a param
-        internal void AddNewScriptForContainer(string addScriptContainerPath, bool useClipboardForNewScript)
+        internal void AddNewScriptForContainer(string addScriptContainerPath, bool useClipboardForNewScript, string newScriptComment = null)
         {
             //this is called during app startup, before the main window has rendered/activated. Any dialog shown synchronously
             //here (container picker, not-found message) ends up behind the main window once it activates, so defer ALL of it
@@ -315,11 +315,11 @@ namespace ScriptScripter.DesktopApp.ViewModels
                 //the delay is really not necessary, but it looks a little better if we wait a second before showing the dialog
                 await Task.Delay(1000);
                 //use dispatcher because we just Ran a task which could mean we are on a different thread
-                App.Current.Dispatcher.Invoke(() => _viewModelFaultlessService.TryExecute(() => this.ShowAddNewScriptForContainer(addScriptContainerPath, useClipboardForNewScript)));
+                App.Current.Dispatcher.Invoke(() => _viewModelFaultlessService.TryExecute(() => this.ShowAddNewScriptForContainer(addScriptContainerPath, useClipboardForNewScript, newScriptComment)));
             });
         }
 
-        private void ShowAddNewScriptForContainer(string addScriptContainerPath, bool useClipboardForNewScript)
+        private void ShowAddNewScriptForContainer(string addScriptContainerPath, bool useClipboardForNewScript, string newScriptComment)
         {
             var resolution = _containerResolverService.ResolveForPath(addScriptContainerPath);
 
@@ -354,7 +354,7 @@ namespace ScriptScripter.DesktopApp.ViewModels
                 sqlScript = _viewModelFaultlessService.TryExecute(() => System.Windows.Clipboard.GetText())?.ReturnValue;
             }
 
-            _navigator.ShowDialog<ScriptViewModel>(vm => vm.Init(scriptContainer, sqlScript, worktreeName));
+            _navigator.ShowDialog<ScriptViewModel>(vm => vm.Init(scriptContainer, sqlScript, worktreeName, newScriptComment));
         }
 
         //HACK: same hack as AddNewScriptForContainer, so -o also works when the app is started with it
