@@ -110,6 +110,7 @@
     <Compile Include="Services\ScriptWarningServiceTests.cs" />
     <Compile Include="Services\ScriptingServiceTests.cs" />
     <Compile Include="Services\WorktreeResolverServiceTests.cs" />
+    <Compile Include="Services\WorktreeDatabaseMarkerServiceTests.cs" />
     <Compile Include="Services\ContainerResolverServiceTests.cs" />
   </ItemGroup>
   <ItemGroup>
