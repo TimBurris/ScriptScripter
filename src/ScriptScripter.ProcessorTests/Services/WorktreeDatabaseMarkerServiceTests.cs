@@ -41,7 +41,6 @@ namespace ScriptScripter.Processor.Services.Tests
 
             //assert
             result.IsIsolated.Should().BeTrue();
-            result.Server.Should().Be("(local)");
             result.Databases.Should().ContainSingle();
             result.Databases.Single().Source.Should().Be("NaviPay");
             result.Databases.Single().Database.Should().Be("NaviPay-WT-automated-testing-strategy-88144b");

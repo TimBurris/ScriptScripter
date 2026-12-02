@@ -83,7 +83,7 @@ namespace ScriptScripter.Processor.Services
                 copies.Add(new Dto.IsolatedDatabaseCopy() { Source = sourceName, Database = databaseName });
             }
 
-            return new Dto.WorktreeDatabaseMarker() { IsIsolated = true, Server = server, Databases = copies };
+            return new Dto.WorktreeDatabaseMarker() { IsIsolated = true, Databases = copies };
         }
 
         /// <summary>A string property's value, or null when it is missing or not a string (an object or number reads as absent rather than throwing).</summary>
