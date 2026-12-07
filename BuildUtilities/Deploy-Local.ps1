@@ -10,7 +10,9 @@
       4. Mirrors ScriptScripter.DesktopApp\bin\<Configuration> into the destination,
          leaving the Live\ folder (which holds config.json) untouched.
       5. Overlays Processor\smo_libs\v12.0 so the full SMO set is present.
-      6. Rewrites the deployed exe.config so ConfigurationSettingsFile points at
+      6. Adds ScriptScripter.Command.exe (the command-line tool) beside the desktop
+         app, where DiffNinja expects to find it.
+      7. Rewrites the deployed exe.config so ConfigurationSettingsFile points at
          .\Live\config.json instead of %programdata%\ScriptScripter\config.json.
 
     Your settings live in <Destination>\Live\config.json and are never written,
@@ -59,6 +61,8 @@ $repoRoot    = Split-Path -Parent $PSScriptRoot
 $solution    = Join-Path $repoRoot 'src\ScriptScripter.sln'
 $binPath     = Join-Path $repoRoot "src\ScriptScripter.DesktopApp\bin\$Configuration"
 $smoLibsPath = Join-Path $repoRoot 'src\ScriptScripter.Processor\smo_libs\v12.0'
+$cmdBinPath  = Join-Path $repoRoot "src\ScriptScripter.Command\bin\$Configuration"
+$cmdFileNames = @('ScriptScripter.Command.exe', 'ScriptScripter.Command.exe.config', 'ScriptScripter.Command.pdb')
 $liveDirName = 'Live'
 $configValue = ".\$liveDirName\config.json"
 
@@ -139,6 +143,10 @@ if (-not (Test-Path -LiteralPath $binPath)) {
     throw "Build output not found at $binPath."
 }
 
+if (-not (Test-Path -LiteralPath (Join-Path $cmdBinPath 'ScriptScripter.Command.exe'))) {
+    throw "Command-line tool build output not found at $cmdBinPath."
+}
+
 # -------------------------------------------------------------- deploy ------
 
 $liveDir = Join-Path $DestinationPath $liveDirName
@@ -168,6 +176,22 @@ Write-Host '--- Overlaying SMO v12 libraries ---'
 & robocopy.exe $smoLibsPath $DestinationPath *.dll /NFL /NDL /NJH /NJS /NP /R:3 /W:2
 $robocopyExit = $LASTEXITCODE
 if ($robocopyExit -ge 8) { throw "robocopy failed copying smo_libs (exit code $robocopyExit)." }
+
+Write-Host '--- Adding the command-line tool ---'
+
+# ScriptScripter.Command shares every assembly with the desktop app, so only its
+# own exe, config and pdb are added. Its NLog.config is left out on purpose: the
+# desktop app's copy stays. The /MIR pass above removes these three files on
+# every run (they aren't in the desktop app's bin), and this pass puts them back.
+& robocopy.exe $cmdBinPath $DestinationPath $cmdFileNames /NFL /NDL /NJH /NJS /NP /R:3 /W:2
+$robocopyExit = $LASTEXITCODE
+if ($robocopyExit -ge 8) { throw "robocopy failed copying the command-line tool (exit code $robocopyExit)." }
+
+foreach ($name in $cmdFileNames) {
+    if (-not (Test-Path -LiteralPath (Join-Path $DestinationPath $name))) {
+        throw "Expected $name in $DestinationPath after deploy, but it is missing."
+    }
+}
 
 Write-Host ''
 
